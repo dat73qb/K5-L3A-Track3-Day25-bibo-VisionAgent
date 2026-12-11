@@ -24,9 +24,9 @@ Mỗi thành viên sao chép mục mẫu bên dưới nếu chưa có mục riê
 ## TrinhCongDuc-2A202603527
 
 - Vai trò — Data, Gold & QA.
-- Phần đã làm (file / commit):
-- Điều đã hiểu được:
-- Khó khăn và cách xử lý:
+- Phần đã làm (`2230753`) — Chuẩn bị 13 ảnh và nhãn trong `submission/images/` và `submission/gold.jsonl`, điền hồ sơ nhóm và ghi nguồn ảnh ở mục 1. Đối chiếu số liệu để hoàn thiện mục 5 và 8 của báo cáo.
+- Điều đã hiểu được — Gold box phải tham chiếu tới ảnh sau chuẩn hóa. Correct Abstention và số lần khớp lý do gold đo hai khía cạnh riêng của hành vi từ chối.
+- Khó khăn và cách xử lý — Kiểm tra đủ năm tập ảnh và đối chiếu ca hóa đơn bị che với prediction của cả hai nhánh. Trace cho thấy cả hai lần mô hình dùng dòng tạm tính để quyết định `REJECT`.
 
 ## NguyenQuangTrung-2A202603389
 
