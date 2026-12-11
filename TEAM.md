@@ -28,6 +28,16 @@ Mỗi thành viên sao chép mục mẫu bên dưới nếu chưa có mục riê
 - Điều đã hiểu được:
 - Khó khăn và cách xử lý:
 
+## NguyenQuangTrung-2A202603389
+
+- Vai trò: Core Pipeline & Defense (Người C)
+- Phần đã làm (file / commit):
+  - `src/lab25/geometry.py` (`0ac1b1a`): triển khai `iou`, `box_errors`, `prediction_errors`, `wilson_ci` để unblock gán nhãn gold (`annotate_boxes.py`) và tính metric.
+  - `src/lab25/pipeline.py`, `src/lab25/prompts.py`, `src/lab25/overlay.py` (`141d385`): triển khai `enforce_consistency`, `DEFENDED_SYSTEM_PROMPT` (Zero-Trust) và vẽ visual overlay `GOLD`/`PRED`.
+  - `submission/report.md`: hoàn thiện Mục 4 (Region IoU & Decision Accuracy), Mục 6 (Image-Borne Injection & Defense) và Mục 7 (Handwriting Case `inv_01`, `trace_id = ee5331ed7ee24166`).
+- Điều đã hiểu được: Hiểu rõ quy ước hệ toạ độ chuẩn hoá `xyxy` 0–1000, ràng buộc diện tích box `(0.002, 0.90)`, vai trò của bước ép nhất quán schema (`enforce_consistency`) giúp ngăn quyết định không kèm bằng chứng hợp lệ (thực tế đã tự cứu ca `abs_missing_damage`), cách hoạt động của phòng thủ đa lớp giảm ASR từ `1/3` xuống `0/3`, và tác động của hộp mảnh lên IoU ở ca chữ viết tay.
+- Khó khăn và cách xử lý: Cần bảo đảm `box_norm1000` vẫn hợp lệ theo `box_errors` cả trước và sau khi làm tròn sang số nguyên, đồng thời kiểm chứng chặt số liệu report và chuỗi hash `raw_traces.jsonl` khớp với `outputs/metrics_auto.md` và bộ test `pytest tests/test_public.py`.
+
 ## HoVaTen-MSSV
 
 - Vai trò:
