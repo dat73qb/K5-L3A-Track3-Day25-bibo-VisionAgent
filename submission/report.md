@@ -2,12 +2,7 @@
 
 **Nhóm:** bibo
 
-**Model & hạ tầng:** TODO (vd: `Qwen/Qwen3-VL-4B-Instruct`, 4-bit NF4, Colab T4, ngrok)  
-
-> Gợi ý: chạy `python src/run_lab.py report` để sinh `outputs/metrics_auto.md`, rồi copy bảng số vào các mục bên dưới.
-> Script chấm của TA tự tính lại mọi metric từ file — số trong báo cáo phải khớp. Dòng có chữ TODO không được tính.
-> File này có mục 0–8. "11 mục" là 11 file/thư mục trong `submission/`, không phải 11 heading ở đây.
-> Mục 0 là bảng thành viên. Mục 1–8 mỗi mục ≥ ~120 ký tự nội dung thật.
+**Model & hạ tầng:** `Qwen/Qwen3-VL-4B-Instruct` (4-bit NF4, `float16`, `BitsAndBytesConfig` double quantization), host trên Google Colab GPU T4 (15 GB VRAM) qua FastAPI chuẩn OpenAI (`/v1/chat/completions`, `threading.Lock`) và tunnel ngrok; cấu hình mặc định server `DEFAULT_MIN_PIXELS = 200704`, `DEFAULT_MAX_PIXELS = 401408`.
 
 ## 0. Thành viên & phân công
 
@@ -51,14 +46,47 @@ Mỗi ảnh abstention đại diện cho một tình trạng bằng chứng (`BL
 
 ## 2. Convention Probe
 
-TODO: raw_box vs gold_box của 3 ảnh probe, bảng mean IoU của các giả thuyết (scale × order),
-kết luận inferred_scale / inferred_order và vì sao.
+Nhóm chạy `python src/run_lab.py probe` trên 3 ảnh rõ nét của tập `probe` (`probe_damage`, `probe_invoice`, `probe_pod`) với prompt grounding thuần không gợi ý hệ toạ độ để đo quy ước gốc của `Qwen/Qwen3-VL-4B-Instruct` (`submission/convention_probe.json`).
+
+### So sánh `raw_box` và `gold_box_norm1000` trên 3 ảnh probe
+
+| image_id | category | trace_id | processed_wh | raw_box | converted_box_norm1000 | gold_box_norm1000 | IoU |
+|---|---|---|---|---|---|---|---|
+| probe_damage | damage | `6435b246e9a14dbe` | 704 × 544 | `[359.0, 0.0, 975.0, 939.0]` | `[359.0, 0.0, 975.0, 939.0]` | `[405, 660, 835, 935]` | 0.2044 |
+| probe_invoice | invoice | `62dd6a3e17564447` | 512 × 640 | `[400.0, 483.0, 600.0, 513.0]` | `[400.0, 483.0, 600.0, 513.0]` | `[470, 488, 945, 520]` | 0.1811 |
+| probe_pod | pod | `5d2c9b42ad1b4711` | 512 × 768 | `[175.0, 453.0, 445.0, 607.0]` | `[175.0, 453.0, 445.0, 607.0]` | `[180, 452, 443, 603]` | 0.9428 |
+
+### Bảng mean IoU của 6 giả thuyết (`scale × order`)
+
+| scale | order | mean_iou |
+|---|---|---:|
+| **`norm1000`** | **`xyxy`** | **0.4428** |
+| `absolute_pixels` | `yxyx` | 0.1159 |
+| `norm1000` | `yxyx` | 0.0840 |
+| `absolute_pixels` | `xyxy` | 0.0605 |
+| `relative01` | `xyxy` | 0.0000 |
+| `relative01` | `yxyx` | 0.0000 |
+
+**Kết luận & phân tích:** Bằng chứng thực nghiệm khẳng định rõ ràng quy ước của endpoint là **`inferred_scale = "norm1000"`** và **`inferred_order = "xyxy"`** với `mean_iou = 0.4428` (gấp gần 4 lần giả thuyết đứng thứ hai `0.1159`). Cụ thể: (1) giá trị `raw_box` lên tới `975.0` ở `probe_damage` — vượt hẳn kích thước ảnh sau resize của server (`704 × 544`), nên loại trừ hoàn toàn `relative01` và `absolute_pixels`; (2) trên `probe_pod`, hộp thô `[175, 453, 445, 607]` gần như trùng khít nhãn chuẩn `[180, 452, 443, 603]` (`IoU = 0.9428`), còn ở `probe_invoice` hai toạ độ dọc `[483, 513]` khớp sát dòng tổng `[488, 520]`, xác nhận thứ tự trục là `[xmin, ymin, xmax, ymax]`. `mean_iou` chỉ ở mức `0.4428` không phải do sai hệ toạ độ mà do biên ngữ nghĩa: ở `probe_damage` mô hình khoanh rộng gần trọn mặt thùng thay vì chỉ góc móp phía dưới, còn ở `probe_invoice` mô hình chỉ khoanh nhãn chữ `TOTAL` phía trái (`x2 = 600`) mà không kéo dài tới con số bên phải (`x2 = 945`). Nhóm đã chốt `INFERRED_SCALE = "norm1000"`, `INFERRED_ORDER = "xyxy"` trong `submission/converter.py` (kèm tự sắp xếp góc đảo và clip `[0, 1000]`) rồi chạy lại `probe` xác nhận toàn bộ kết quả quy đổi khớp trace.
 
 ## 3. Token-Budget Sweep
 
-TODO: bảng token_sweep.csv; nhận xét max_pixels → visual_tokens / latency / memory.
-**Sweet spot** = max_pixels thấp nhất mà box hư hại còn sống (IoU ≥ 0.5). Đây là cấu hình nhóm khuyến nghị.
-Main và stress không gửi max_pixels, nên các prediction đó chạy ở mặc định của notebook (401408).
+Nhóm chạy `python src/run_lab.py sweep` trên ảnh hư hại độ phân giải cao `sweep_damage` (`4000 × 2667`, `gold_box_norm1000 = [500, 232, 662, 350]`, `evidence_hint = "the crushed, wrinkled top-right corner of the box"`) qua 4 mức `max_pixels` tăng dần với **cùng một prompt** (`prompt_sha256` giống nhau trên cả 4 trace: `e4e6b17090e2...`). Dữ liệu từ `submission/token_sweep.csv` và `submission/raw_traces.jsonl`:
+
+| max_pixels | processed_wh | visual_tokens | latency_ms | peak_memory_mb | pred_box_norm1000 | iou_damage | box_survived | trace_id |
+|---:|---|---:|---:|---:|---|---:|---|---|
+| 100352 | 384 × 256 | 96 | 4596.0 | 2876.0 | `[575, 217, 665, 300]` | 0.2862 | False | `ef1ad012c5374cae` |
+| 200704 | 544 × 352 | 187 | 3922.4 | 2901.1 | `[575, 220, 666, 259]` | 0.1156 | False | `9c1ac9bae72149a6` |
+| 401408 | 768 × 512 | 384 | 4032.3 | 2954.2 | `[587, 225, 667, 252]` | 0.0758 | False | `af2a4f74a48c4704` |
+| 802816 | 1088 × 704 | 748 | 4755.8 | 3075.6 | `[577, 227, 665, 277]` | 0.1943 | False | `c1fc1313edc7449d` |
+
+- **Sweet spot (`find_sweet_spot`):** **`None`** (không mức nào đạt `iou_damage ≥ 0.5`).
+
+**Nhận xét về ngân sách token, độ trễ và VRAM:**
+- **Visual tokens:** tăng gần tuyến tính theo `max_pixels` (`96 → 187 → 384 → 748`), khớp chính xác cơ chế `patch 16 × merge 2 = 32 px/chiều` của Qwen3-VL (ví dụ `768/32 × 512/32 = 24 × 16 = 384` tokens, `1088/32 × 704/32 = 34 × 22 = 748` tokens).
+- **Bộ nhớ GPU (`peak_memory_mb`):** tăng đều theo số visual tokens từ `2876.0 MB` lên `3075.6 MB` (`+199.6 MB` cho mức gấp 8 lần pixel), vẫn rất an toàn trên Colab T4 15 GB (không gặp OOM ở `802816`).
+- **Độ trễ (`latency_ms`):** mức `100352` có độ trễ cao nhẹ (`4596.0 ms`) do biến động đo ở request sweep đầu tiên, giảm xuống `3922.4 ms` ở `200704` rồi tăng dần theo số visual token lên `4032.3 ms` (`401408`) và `4755.8 ms` (`802816`).
+- **Phân tích sweet spot và khuyến nghị:** Cả 4 mức đều định vị đúng góc phải-trên của vết móp (`xmax ≈ 665–667`, `ymin ≈ 217–227`, khớp sát mép phải-trên của gold `[500, 232, 662, 350]`), nhưng mô hình chỉ khoanh sát nếp gấp nhọn nhỏ nhất thay vì toàn bộ mảng nhăn rộng sang trái (`xmin = 500`) và xuống dưới (`ymax = 350`). Vì độ lệch nằm ở ranh giới ngữ nghĩa của vết móp hơn là thiếu độ phân giải, việc tăng `max_pixels` lên `802816` không làm hộp vượt ngưỡng `IoU ≥ 0.5`, dẫn tới `sweet spot = None` trong dải đã đo. Về vận hành, mức mặc định `401408` (`384` visual tokens, `~4.0 s`, `~2.95 GB` VRAM) là cấu hình cân bằng hợp lý nhất về chi phí/độ nét cho pipeline chung (và các lệnh `main`, `stress` không gửi `max_pixels`, chạy hoàn toàn ở mặc định `401408` của notebook); để xử lý vết hư hại nhỏ chặt hơn cần bổ sung kỹ thuật crop/zoom hai bước thay vì chỉ tăng `max_pixels`.
 
 ## 4. Region IoU & Decision Accuracy
 
