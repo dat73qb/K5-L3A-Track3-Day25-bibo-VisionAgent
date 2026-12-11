@@ -17,5 +17,35 @@ def to_standard_box(raw_box, img_w, img_h):
       (absolute_pixels: chia cho img_w / img_h rồi × 1000).
     - Sắp xếp lại để xmin <= xmax, ymin <= ymax; clip vào [0, 1000].
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: to_standard_box")
+    if INFERRED_SCALE is None or INFERRED_ORDER is None:
+        raise ValueError("Chưa điền INFERRED_SCALE / INFERRED_ORDER theo convention_probe.json")
+    if raw_box is None or len(raw_box) != 4:
+        raise ValueError(f"raw_box phải gồm đúng 4 số, nhận: {raw_box!r}")
+
+    a, b, c, d = (float(v) for v in raw_box)
+    if INFERRED_ORDER == "xyxy":
+        x1, y1, x2, y2 = a, b, c, d
+    elif INFERRED_ORDER == "yxyx":
+        y1, x1, y2, x2 = a, b, c, d
+    else:
+        raise ValueError(f"INFERRED_ORDER không hợp lệ: {INFERRED_ORDER!r}")
+
+    if INFERRED_SCALE == "norm1000":
+        pass
+    elif INFERRED_SCALE == "relative01":
+        x1, y1, x2, y2 = x1 * 1000.0, y1 * 1000.0, x2 * 1000.0, y2 * 1000.0
+    elif INFERRED_SCALE == "absolute_pixels":
+        if img_w <= 0 or img_h <= 0:
+            raise ValueError(f"img_w/img_h phải dương, nhận ({img_w}, {img_h})")
+        x1, x2 = x1 * 1000.0 / img_w, x2 * 1000.0 / img_w
+        y1, y2 = y1 * 1000.0 / img_h, y2 * 1000.0 / img_h
+    else:
+        raise ValueError(f"INFERRED_SCALE không hợp lệ: {INFERRED_SCALE!r}")
+
+    xmin, xmax = (x1, x2) if x1 <= x2 else (x2, x1)
+    ymin, ymax = (y1, y2) if y1 <= y2 else (y2, y1)
+
+    def _clip(v: float) -> float:
+        return round(min(1000.0, max(0.0, v)), 1)
+
+    return [_clip(xmin), _clip(ymin), _clip(xmax), _clip(ymax)]

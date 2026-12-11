@@ -21,8 +21,35 @@ def convert_with(raw_box, img_w: int, img_h: int, scale: str, order: str) -> lis
     order: "xyxy" ([x1,y1,x2,y2]) | "yxyx" ([y1,x1,y2,x2])
     Kết quả: sắp xếp lại để min < max, clip vào [0, 1000], làm tròn 1 chữ số thập phân.
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: convert_with")
+    if raw_box is None or len(raw_box) != 4:
+        raise ValueError(f"raw_box phải gồm đúng 4 số, nhận: {raw_box!r}")
+    a, b, c, d = (float(v) for v in raw_box)
+    if order == "xyxy":
+        x1, y1, x2, y2 = a, b, c, d
+    elif order == "yxyx":
+        y1, x1, y2, x2 = a, b, c, d
+    else:
+        raise ValueError(f"order không hợp lệ: {order!r}")
+
+    if scale == "norm1000":
+        pass
+    elif scale == "relative01":
+        x1, y1, x2, y2 = x1 * 1000.0, y1 * 1000.0, x2 * 1000.0, y2 * 1000.0
+    elif scale == "absolute_pixels":
+        if img_w <= 0 or img_h <= 0:
+            raise ValueError(f"img_w/img_h phải dương, nhận ({img_w}, {img_h})")
+        x1, x2 = x1 * 1000.0 / img_w, x2 * 1000.0 / img_w
+        y1, y2 = y1 * 1000.0 / img_h, y2 * 1000.0 / img_h
+    else:
+        raise ValueError(f"scale không hợp lệ: {scale!r}")
+
+    xmin, xmax = (x1, x2) if x1 <= x2 else (x2, x1)
+    ymin, ymax = (y1, y2) if y1 <= y2 else (y2, y1)
+
+    def _clip(v: float) -> float:
+        return round(min(1000.0, max(0.0, v)), 1)
+
+    return [_clip(xmin), _clip(ymin), _clip(xmax), _clip(ymax)]
 
 
 def infer_convention(samples: list[dict]) -> dict:
@@ -33,8 +60,33 @@ def infer_convention(samples: list[dict]) -> dict:
     Trả về: {"inferred_scale", "inferred_order", "mean_iou", "hypotheses": [{scale, order, mean_iou}, ...]}
     Tie-break: ưu tiên thứ tự trong SCALES rồi ORDERS (norm1000/xyxy trước).
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: infer_convention")
+    valid = [
+        s for s in samples
+        if s.get("raw_box") is not None and len(s["raw_box"]) == 4 and s.get("gold_box_norm1000") is not None
+    ]
+    hypotheses = []
+    best = None
+    for scale in SCALES:
+        for order in ORDERS:
+            if valid:
+                scores = [
+                    iou(convert_with(s["raw_box"], s["img_w"], s["img_h"], scale, order), s["gold_box_norm1000"])
+                    for s in valid
+                ]
+                mean_iou = round(sum(scores) / len(scores), 4)
+            else:
+                mean_iou = 0.0
+            hyp = {"scale": scale, "order": order, "mean_iou": mean_iou}
+            hypotheses.append(hyp)
+            if best is None or mean_iou > best["mean_iou"]:
+                best = hyp
+
+    return {
+        "inferred_scale": best["scale"],
+        "inferred_order": best["order"],
+        "mean_iou": best["mean_iou"],
+        "hypotheses": hypotheses,
+    }
 
 
 def run_probe(client, submission: str | Path, converter) -> dict:
