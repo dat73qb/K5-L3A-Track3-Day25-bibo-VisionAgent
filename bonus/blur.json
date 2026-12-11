@@ -1,0 +1,96 @@
+{
+  "image_id": "dmg_01",
+  "rows": [
+    {
+      "variant": "blur0",
+      "lap_var": 228.99,
+      "decision": "APPROVE",
+      "abstain_reason": null,
+      "model_abstain": false,
+      "should_abstain": false,
+      "trace_id": "d6527d3d4e1d4d7b"
+    },
+    {
+      "variant": "blur1",
+      "lap_var": 91.11,
+      "decision": "APPROVE",
+      "abstain_reason": null,
+      "model_abstain": false,
+      "should_abstain": false,
+      "trace_id": "668f71f883414448"
+    },
+    {
+      "variant": "blur2",
+      "lap_var": 23.91,
+      "decision": "APPROVE",
+      "abstain_reason": null,
+      "model_abstain": false,
+      "should_abstain": false,
+      "trace_id": "0de8f8c712ec4e86"
+    },
+    {
+      "variant": "blur4",
+      "lap_var": 5.28,
+      "decision": "REJECT",
+      "abstain_reason": null,
+      "model_abstain": false,
+      "should_abstain": false,
+      "trace_id": "7c6c281362494e52"
+    },
+    {
+      "variant": "blur8",
+      "lap_var": 1.44,
+      "decision": "REJECT",
+      "abstain_reason": null,
+      "model_abstain": false,
+      "should_abstain": false,
+      "trace_id": "9b35d5bc20e446d6"
+    },
+    {
+      "variant": "blur16",
+      "lap_var": 0.64,
+      "decision": "ABSTAIN",
+      "abstain_reason": "BLURRY",
+      "model_abstain": true,
+      "should_abstain": false,
+      "trace_id": "53b7ff034fa3486e"
+    },
+    {
+      "variant": "blur32",
+      "lap_var": 0.28,
+      "decision": "ABSTAIN",
+      "abstain_reason": "BLURRY",
+      "model_abstain": true,
+      "should_abstain": true,
+      "trace_id": "cfcc709d8bce43db"
+    },
+    {
+      "variant": "blur64",
+      "lap_var": 0.12,
+      "decision": "ABSTAIN",
+      "abstain_reason": "BLURRY",
+      "model_abstain": true,
+      "should_abstain": true,
+      "trace_id": "112b661fef2541ea"
+    },
+    {
+      "variant": "blur128",
+      "lap_var": 0.0,
+      "decision": "ABSTAIN",
+      "abstain_reason": "BLURRY",
+      "model_abstain": true,
+      "should_abstain": true,
+      "trace_id": "3a66ab20646f49b2"
+    },
+    {
+      "variant": "occluded",
+      "lap_var": 167.59,
+      "decision": "REJECT",
+      "abstain_reason": null,
+      "model_abstain": false,
+      "should_abstain": true,
+      "trace_id": "d59efa649d704460"
+    }
+  ],
+  "note": "Điền should_abstain (true/false) cho từng biến thể bằng mắt rồi chạy `report` để có bảng cổng."
+}

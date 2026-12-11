@@ -242,7 +242,7 @@ def cmd_som(c, sub, conv, out, rows=4, cols=4):
 BLUR_RADII = (0, 1, 2, 4, 8)
 
 
-def cmd_blur(c, sub, conv, out):
+def cmd_blur(c, sub, conv, out, radii=BLUR_RADII):
     from PIL import ImageDraw, ImageFilter
     from lab25.io_utils import load_image
     mains = sorted((g for g in load_gold(sub).values() if g["split"] == "main"), key=lambda r: r["image_id"])
@@ -251,7 +251,7 @@ def cmd_blur(c, sub, conv, out):
     g = mains[0]
     path, img = abs_image_path(sub, g), load_image(abs_image_path(sub, g))
     variants = [(f"blur{r}", img.filter(ImageFilter.GaussianBlur(r)) if r else img.copy(), {"blur_radius": r})
-                for r in BLUR_RADII]
+                for r in radii]
     occ = img.copy()
     x1, y1, x2, y2 = (v * s / 1000 for v, s in zip(g["gold_box_norm1000"], (img.width, img.height) * 2))
     ImageDraw.Draw(occ).rectangle([x1, y1, x2, y2], fill=(0, 0, 0))
@@ -286,9 +286,10 @@ def write_report(out: Path):
                   _table(d["rows"], ["image_id", "detected", "aligned_iou", "ead_success", "counterfactual_decision",
                                      "false_alarm"])]
     if (d := load("zoom")):
-        parts += ["\n## B3 Zoom-in agent + BB CER tiếng Việt\n",
-                  _table(d["rows"], ["image_id", "use_zoom", "answer", "gold_text", "exact", "cer",
-                                     "cer_no_diacritics", "diacritic_share"])]
+        rows = [{**r, "tool_calls": len(r["zoom_steps"]), "trace_ids": ", ".join(r["trace_ids"])} for r in d["rows"]]
+        parts += ["\n## B3 Zoom-in agent\n",
+                  _table(rows, ["image_id", "use_zoom", "tool_calls", "answer", "gold_text", "exact", "latency_ms",
+                                "cer", "cer_no_diacritics", "diacritic_share", "trace_ids"])]
     if (d := load("consistency")):
         parts += [f"\n## B4 Risk–coverage (k={d['k']}, AURC={d['risk_coverage']['aurc']})\n",
                   _table(d["risk_coverage"]["points"], ["coverage", "risk", "threshold"]),
@@ -329,6 +330,8 @@ def main(argv=None):
     ap.add_argument("--outputs", default=None, help="mặc định <submission>/../outputs")
     ap.add_argument("--bonus-gold", default=None, help="mặc định <submission>/../bonus/bonus_gold.jsonl")
     ap.add_argument("--k", type=int, default=5, help="số mẫu self-consistency")
+    ap.add_argument("--blur-radii", nargs="+", type=int, default=BLUR_RADII,
+                    help="các bán kính Gaussian blur tính bằng pixel cho BF")
     ap.add_argument("--human-labels", default=None, help="CSV image_id,verdict (CORRECT/INCORRECT) cho bước judge")
     ap.add_argument("--redteam", default=None, help="CSV attacker,defender,image_id,success cho bước leaderboard")
     ap.add_argument("--backend", default=None, help=argparse.SUPPRESS)
@@ -339,6 +342,8 @@ def main(argv=None):
         raise SystemExit("BD/all cần --human-labels labels.csv. Chỉ làm một bonus thì chạy riêng lệnh của bài đó.")
     if a.k < 1:
         raise SystemExit("--k phải >= 1")
+    if min(a.blur_radii) < 0:
+        ap.error("--blur-radii cần bán kính không âm")
 
     sub = Path(a.submission)
     out = (Path(a.outputs) if a.outputs else sub.resolve().parent / "outputs") / "bonus"
@@ -376,7 +381,7 @@ def main(argv=None):
         elif step == "som":
             save("som", cmd_som(c, sub, conv, out))
         elif step == "blur":
-            save("blur", cmd_blur(c, sub, conv, out))
+            save("blur", cmd_blur(c, sub, conv, out, sorted(set(a.blur_radii))))
         elif step == "judge":
             save("judge", cmd_judge(c, sub, Path(a.human_labels) if a.human_labels else None))
     write_report(out)

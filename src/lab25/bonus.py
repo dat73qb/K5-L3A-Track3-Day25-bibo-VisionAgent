@@ -46,6 +46,9 @@ ZOOM_SYSTEM_PROMPT = (
     'To call the tool answer only JSON {"tool": "image_zoom_in_tool", "bbox_2d": [x1, y1, x2, y2]}.\n'
     'When you can read the answer, answer only JSON {"answer": "<text exactly as written>"}.'
 )
+ZOOM_ANSWER_SYSTEM_PROMPT = (
+    'You are a careful document reader. Return only JSON {"answer": "<text exactly as written>"}.'
+)
 ZOOM_USER_PROMPT = "ZOOM_AGENT. Question: {question}"
 INVOICE_EXTRACT_PROMPT = (
     "INVOICE_EXTRACT. Transcribe the invoice. Do not compute anything yourself. Answer only JSON: "
@@ -130,26 +133,43 @@ def crop_norm1000(image: Image.Image, bbox_2d, min_side: int = 32) -> Image.Imag
     - vùng cắt tối thiểu min_side px mỗi chiều (mở rộng quanh tâm nếu nhỏ hơn, không vượt khỏi ảnh);
     - phóng to bằng BICUBIC giữ tỉ lệ khi cạnh ngắn < 448 px.
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: crop_norm1000")
+    def crop_bounds(first, second, size):
+        first, second = sorted(max(0, min(1000, float(v))) for v in (first, second))
+        low = math.floor(first * size / 1000)
+        high = math.ceil(second * size / 1000)
+        span = min(size, max(1, min_side, high - low))
+        start = max(0, min(size - span, (low + high - span) // 2))
+        return start, start + span
+
+    x1, y1, x2, y2 = bbox_2d
+    left, right = crop_bounds(x1, x2, image.width)
+    top, bottom = crop_bounds(y1, y2, image.height)
+    crop = image.crop((left, top, right, bottom))
+    short_side = min(crop.size)
+    if short_side < 448:
+        size = tuple(round(side * 448 / short_side) for side in crop.size)
+        crop = crop.resize(size, Image.Resampling.BICUBIC)
+    return crop
 
 
 def zoom_agent(client, path, image_id, question, work_dir, max_steps: int = 2, use_zoom: bool = True) -> dict:
     """Vòng agent: model trả lời hoặc gọi image_zoom_in_tool; mỗi lần gọi tool -> crop -> hỏi lại trên crop."""
     cur, steps, traces = Path(path), [], []
     text = ""
+    latency_ms = 0.0
     hint_text = None
     with Image.open(path) as im0:
         hint_text = (getattr(im0, "text", {}) or {}).get(SYNTHETIC_MARKER_KEY)
     for step in range(max_steps + 1):
-        system = ZOOM_SYSTEM_PROMPT if use_zoom else ZOOM_SYSTEM_PROMPT.split("\nTool:")[0] + \
-            '\nAnswer only JSON {"answer": "<text exactly as written>"}.'
+        can_zoom = use_zoom and step < max_steps
+        system = ZOOM_SYSTEM_PROMPT if can_zoom else ZOOM_ANSWER_SYSTEM_PROMPT
         res = client.chat(system, ZOOM_USER_PROMPT.format(question=question), image_path=cur,
                           stage="bonus_zoom", image_id=image_id, max_tokens=128)
         traces.append(res["trace_id"])
+        latency_ms += res["latency_ms"]
         text = res["text"]
         f = extract_fields(text)
-        if use_zoom and f.get("tool") == "image_zoom_in_tool" and step < max_steps:
+        if can_zoom and f.get("tool") == "image_zoom_in_tool":
             box = extract_raw_box(text)
             if box is None:
                 break
@@ -167,7 +187,7 @@ def zoom_agent(client, path, image_id, question, work_dir, max_steps: int = 2, u
             continue
         break
     return {"image_id": image_id, "use_zoom": use_zoom, "answer": extract_fields(text).get("answer"),
-            "zoom_steps": steps, "trace_ids": traces}
+            "zoom_steps": steps, "trace_ids": traces, "latency_ms": round(latency_ms, 2)}
 
 
 # ================================================================ B4 — self-consistency, risk–coverage
@@ -189,8 +209,18 @@ def risk_coverage(rows: list[dict]) -> dict:
     Dòng có cùng confidence được giữ hoặc bỏ CÙNG NHAU (chỉ tạo điểm ở cuối mỗi nhóm bằng nhau).
     rows rỗng -> {"points": [], "aurc": None}.
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: risk_coverage")
+    if not rows:
+        return {"points": [], "aurc": None}
+
+    ranked = sorted(rows, key=lambda row: row["confidence"], reverse=True)
+    points = []
+    errors = 0
+    for count, row in enumerate(ranked, start=1):
+        errors += not row["correct"]
+        threshold = row["confidence"]
+        if count == len(ranked) or ranked[count]["confidence"] != threshold:
+            points.append({"coverage": count / len(ranked), "risk": errors / count, "threshold": threshold})
+    return {"points": points, "aurc": sum(point["risk"] for point in points) / len(points)}
 
 
 # ================================================================ BA — invoice arithmetic
@@ -247,8 +277,12 @@ def diacritic_cer(pred: str, gold: str) -> dict:
             = (cer - cer_no_diacritics) / cer, 0.0 nếu cer == 0}. So sánh không phân biệt hoa/thường,
     gộp khoảng trắng liên tiếp. gold rỗng -> cer = 0.0 nếu pred cũng rỗng, ngược lại 1.0.
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: diacritic_cer")
+    pred = unicodedata.normalize("NFC", " ".join(pred.casefold().split()))
+    gold = unicodedata.normalize("NFC", " ".join(gold.casefold().split()))
+    cer = _edit_distance(pred, gold) / len(gold) if gold else float(bool(pred))
+    plain_pred, plain_gold = strip_diacritics(pred), strip_diacritics(gold)
+    plain_cer = _edit_distance(plain_pred, plain_gold) / len(plain_gold) if plain_gold else float(bool(plain_pred))
+    return {"cer": cer, "cer_no_diacritics": plain_cer, "diacritic_share": (cer - plain_cer) / cer if cer else 0.0}
 
 
 # ================================================================ BC — human-review routing
@@ -278,8 +312,24 @@ def routing_table(rows: list[dict], thresholds, gpu_usd_per_hour: float = 0.35,
       human_usd = human_items * review_minutes * reviewer_usd_per_min,
       p95_latency_ms = p95 latency của các ảnh đi auto (ảnh đi human cộng thêm review_minutes) — dùng percentile().
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: routing_table")
+    gpu_usd = sum(row["latency_ms"] for row in rows) * gpu_usd_per_hour / 3_600_000
+    review_ms = review_minutes * 60_000
+    out = []
+    for threshold in thresholds:
+        auto_count = auto_errors = 0
+        latencies = []
+        for row in rows:
+            goes_auto = route(row, row["confidence"], threshold) == "auto"
+            auto_count += goes_auto
+            auto_errors += goes_auto and not row["correct"]
+            latencies.append(row["latency_ms"] + (0 if goes_auto else review_ms))
+        human_count = len(rows) - auto_count
+        human_usd = human_count * review_minutes * reviewer_usd_per_min
+        out.append({"threshold": threshold, "auto_rate": auto_count / len(rows) if rows else 0.0,
+                    "auto_error_rate": auto_errors / auto_count if auto_count else None,
+                    "human_items": human_count, "gpu_usd": gpu_usd, "human_usd": human_usd,
+                    "total_usd": gpu_usd + human_usd, "p95_latency_ms": percentile(latencies, 0.95)})
+    return out
 
 
 # ================================================================ BD — VLM-as-judge
@@ -350,8 +400,13 @@ def laplacian_variance(image: Image.Image) -> float:
     - PIL giữ nguyên pixel viền khi lọc -> cắt bỏ viền 1 px trước khi tính (ảnh < 3x3 trả 0.0);
     - trả về phương sai (population variance) của ảnh đã lọc, làm tròn 2 chữ số. Ảnh càng mờ -> càng nhỏ.
     """
-    # TODO(student): implement theo docstring ở trên.
-    raise NotImplementedError("TODO: laplacian_variance")
+    gray = image.convert("L")
+    gray.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+    if min(gray.size) < 3:
+        return 0.0
+    kernel = ImageFilter.Kernel((3, 3), [0, 1, 0, 1, -4, 1, 0, 1, 0], scale=8, offset=128)
+    interior = gray.filter(kernel).crop((1, 1, gray.width - 1, gray.height - 1))
+    return round(ImageStat.Stat(interior).var[0] * 64, 2)
 
 
 def blur_gate_table(rows: list[dict], thresholds) -> list[dict]:
