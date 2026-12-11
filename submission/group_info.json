@@ -1,9 +1,8 @@
 {
-  "group_name": "TODO",
+  "group_name": "bibo",
   "members": [
-    {"name": "TODO", "student_id": "TODO", "role": "Infra & Sweep Lead"},
-    {"name": "TODO", "student_id": "TODO", "role": "Data & Probe Lead"},
-    {"name": "TODO", "student_id": "TODO", "role": "Core Pipeline Lead"},
-    {"name": "TODO", "student_id": "TODO", "role": "Stress Test & QA Lead"}
+    {"name": "Nguyễn Tiến Đạt", "student_id": "2A202603452", "role": "Infra, Sweep & Trace Runner"},
+    {"name": "Trịnh Công Đức", "student_id": "2A202603527", "role": "Data, Gold & QA"},
+    {"name": "Nguyễn Quang Trung", "student_id": "2A202603389", "role": "Core Pipeline & Defense"}
   ]
 }

@@ -1,8 +1,8 @@
 # TEAM — Lab 25 Vision Agent
 
-- **Tên nhóm:** TODO (khớp `group_name` trong `submission/group_info.json`)
-- **Level/lớp:** TODO (ghi đúng mã level/lớp do coach công bố, áp dụng cả L3 và L4)
-- **Link repo nhóm:** TODO
+- **Tên nhóm:** bibo
+- **Level/lớp:** L3A
+- **Link repo nhóm:** https://github.com/dat73qb/K5-L3A-Track3-Day25-bibo-VisionAgent
 
 > Thông tin thành viên ở đây phải khớp `submission/group_info.json` và mục 0 của `submission/report.md` (họ tên, MSSV, vai trò).
 > Repo là public: chỉ ghi họ tên và MSSV, **không** ghi số điện thoại, email, địa chỉ.
@@ -11,20 +11,22 @@
 
 | STT | Họ và tên | MSSV | Vai trò | Đóng góp chính |
 |---|---|---|---|---|
-| 1 | TODO | TODO | Infra & Sweep Lead | TODO |
-| 2 | TODO | TODO | Data & Probe Lead | TODO |
-| 3 | TODO | TODO | Core Pipeline Lead | TODO |
-| 4 | TODO | TODO | Stress Test & QA Lead | TODO |
-
-Nhóm 3 người: xoá dòng 4 ở đây, trong `submission/group_info.json` và trong mục 0 của `submission/report.md`. Chia phần Stress Test & QA cho 3 người và ghi rõ trong cột đóng góp.
-
-Data & Probe Lead viết `src/lab25/geometry.py` (kể cả `wilson_ci`) và Bước 3. Core Pipeline Lead viết `enforce_consistency`, chạy main/overlay, và soạn mục 7 (ca chữ viết tay) của report. Stress Test & QA Lead viết `DEFENDED_SYSTEM_PROMPT` và các mục còn lại của report.
+| 1 | Nguyễn Tiến Đạt | 2A202603452 | Infra, Sweep & Trace Runner | Host Colab, probe, sweep, chạy model và quản lý trace. Báo cáo mục 0, 2, 3. |
+| 2 | Trịnh Công Đức | 2A202603527 | Data, Gold & QA | Ảnh BYOD, nhãn gold, hồ sơ nhóm và QA bản nộp. Báo cáo mục 1, 5, 8. |
+| 3 | Nguyễn Quang Trung | 2A202603389 | Core Pipeline & Defense | Geometry, pipeline, prompt phòng thủ và overlay. Báo cáo mục 4, 6, 7. |
 
 # Cá nhân
 
 INDIVIDUAL — mỗi thành viên tự khai đóng góp và điều đã học.
 
-Mỗi thành viên sao chép mục mẫu bên dưới, đổi tiêu đề thành họ tên không dấu và MSSV của mình, rồi **tự** điền.
+Mỗi thành viên sao chép mục mẫu bên dưới nếu chưa có mục riêng, đổi tiêu đề thành họ tên không dấu và MSSV của mình, rồi **tự** điền.
+
+## TrinhCongDuc-2A202603527
+
+- Vai trò — Data, Gold & QA.
+- Phần đã làm (file / commit):
+- Điều đã hiểu được:
+- Khó khăn và cách xử lý:
 
 ## HoVaTen-MSSV
 
